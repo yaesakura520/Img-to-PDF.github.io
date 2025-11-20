@@ -1,0 +1,205 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Image TO PDF （作者: Bilibili 2073499251）</title>
+<script src="https://cdn.jsdelivr.net/npm/pdf-lib/dist/pdf-lib.min.js"></script>
+<style>
+:root{
+--bg:#f6f7f9;
+--card:#ffffffee;
+--muted:#9aa3b2;
+--accent:#007aff;
+--glass: rgba(255,255,255,0.6);
+--radius:18px;
+}
+html,body{height:100%;margin:0;font-family:Inter, "Helvetica Neue", Arial, sans-serif;background:linear-gradient(180deg,#f6f7f9 0%, #eef2f6 100%);}
+.app{max-width:1200px;margin:28px auto;padding:20px;display:flex;gap:18px;box-sizing:border-box;}
+.panel{background:var(--card);backdrop-filter: blur(8px);border-radius:var(--radius);box-shadow: 0 10px 30px rgba(30,40,60,0.06); padding:16px;}
+.left{width:360px;display:flex;flex-direction:column;gap:12px;}
+.right{flex:1;display:flex;flex-direction:column;gap:12px;}
+h1{margin:0;font-size:18px;color:#0b1220}
+.sub{color:var(--muted);font-size:13px;margin-top:4px}
+.drop{border:1px dashed rgba(0,0,0,0.06);padding:14px;border-radius:12px;background:linear-gradient(180deg, rgba(255,255,255,0.6), rgba(255,255,255,0.4));display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;min-height:120px;}
+.drop.dragover{border-color:var(--accent);box-shadow: 0 8px 24px rgba(0,122,255,0.08);}
+.btn{background:linear-gradient(180deg,var(--accent), #0060d6);color:white;border:none;padding:10px 14px;border-radius:12px;cursor:pointer;font-weight:600;box-shadow: 0 6px 18px rgba(0,122,255,0.18);}
+.ghost{background:transparent;border:1px solid rgba(11,18,32,0.06);padding:8px;border-radius:10px;cursor:pointer}
+.thumbs{display:grid;grid-template-columns:repeat(2,1fr);gap:8px;max-height:420px;overflow:auto;padding:6px}
+.thumb{border-radius:12px; overflow:hidden; position:relative; cursor:pointer; background:#f8f9fb; display:flex;align-items:center;justify-content:center;min-height:80px;}
+.thumb img{width:100%;height:100%;object-fit:cover;display:block;pointer-events:none}
+.thumb .remove{position:absolute;right:8px;top:8px;background:rgba(0,0,0,0.45);color:white;border-radius:8px;padding:4px 6px;font-size:12px;display:none}
+.thumb:hover .remove{display:block}
+.preview-card{flex:1;display:flex;flex-direction:column;border-radius:14px;padding:12px;background:var(--glass);align-items:stretch;min-height:420px}
+.preview-area{flex:1;border-radius:12px;overflow:hidden;background:#fff;position:relative;display:flex;align-items:center;justify-content:center}
+.preview-img{transition:transform 0.08s ease; will-change: transform; cursor:grab; max-width:100%; max-height:100%; user-select:none;}
+.preview-toolbar{display:flex;flex-direction:column;gap:6px;margin-top:10px}
+.controls{display:flex;gap:8px;align-items:center}
+select, input[type="number"], input[type="text"]{padding:8px;border-radius:10px;border:1px solid rgba(11,18,32,0.06);background:white;min-width:120px}
+.actions{display:flex;gap:10px}
+.muted{color:var(--muted);font-size:13px}
+a{color:var(--accent);text-decoration:none}
+a:hover{text-decoration:underline}
+@media (max-width:980px){.app{flex-direction:column;padding:12px}.left{width:auto}.thumbs{grid-template-columns:repeat(3,1fr)}}
+</style>
+</head>
+<body>
+<div class="app">
+  <div class="panel left">
+    <div><h1>相册 · 多图预览</h1><div class="sub">拖拽或点“添加图片”上传 — 支持 JPG / PNG / WebP</div></div>
+    <div id="drop" class="drop" tabindex="0">
+      <div style="font-size:20px;color:var(--muted)">＋</div>
+      <div style="font-weight:600">把图片拖到这里</div>
+      <div class="sub">或点击下方按钮选择文件</div>
+      <input id="fileinput" type="file" accept="image/*" multiple style="display:none" />
+    </div>
+    <div style="display:flex;gap:8px">
+      <button id="addBtn" class="btn">添加图片</button>
+      <button id="clearBtn" class="ghost">清空列表</button>
+    </div>
+    <div style="margin-top:8px;color:var(--muted);font-size:13px">缩略图</div>
+    <div id="thumbs" class="thumbs" aria-live="polite"></div>
+  </div>
+  <div class="panel right">
+    <div style="display:flex;justify-content:space-between;align-items:center;">
+      <div>
+        <h1 id="title">预览</h1>
+        <div class="sub">点击缩略图可在这里预览并缩放</div>
+      </div>
+      <div class="muted">布局：
+        <select id="layout">
+          <option value="1x1">1×1</option>
+          <option value="2x1">2×1</option>
+          <option value="2x2">2×2</option>
+        </select>
+      </div>
+    </div>
+    <div style="margin-bottom:6px; font-size:13px; color:var(--muted);">
+      作者：<a href="https://space.bilibili.com/2073499251" target="_blank">Bilibili 2073499251</a>
+    </div>
+    <div class="preview-card">
+      <div id="previewArea" class="preview-area">
+        <img id="previewImg" class="preview-img" src="" alt="" draggable="false" style="transform:translate(0px,0px) scale(1)">
+        <div id="emptyHint" style="position:absolute;color:var(--muted)">请选择或添加图片开始预览</div>
+      </div>
+      <div class="preview-toolbar">
+        <div class="controls">
+          <button id="zoomIn" class="ghost">放大</button>
+          <button id="zoomOut" class="ghost">缩小</button>
+          <button id="fitBtn" class="ghost">自适应</button>
+          <div style="width:10px"></div>
+          <div class="muted">透明度</div>
+          <input id="opacity" type="range" min="30" max="100" value="100" />
+        </div>
+        <div class="actions">
+          <button id="exportPdf" class="btn">导出 PDF</button>
+          <button id="printBtn" class="btn" style="background:linear-gradient(180deg,#00c3a6,#00a887)">打印</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+// 基本图片管理逻辑
+const drop=document.getElementById('drop');
+const fileinput=document.getElementById('fileinput');
+const thumbs=document.getElementById('thumbs');
+const addBtn=document.getElementById('addBtn');
+const clearBtn=document.getElementById('clearBtn');
+const previewImg=document.getElementById('previewImg');
+const previewArea=document.getElementById('previewArea');
+const emptyHint=document.getElementById('emptyHint');
+const layoutSel=document.getElementById('layout');
+const exportPdfBtn=document.getElementById('exportPdf');
+const printBtn=document.getElementById('printBtn');
+const zoomInBtn=document.getElementById('zoomIn');
+const zoomOutBtn=document.getElementById('zoomOut');
+const fitBtn=document.getElementById('fitBtn');
+const opacityRange=document.getElementById('opacity');
+
+let images=[]; let currentIndex=-1; let scale=1; let origin={x:0,y:0}; let panStart=null;
+
+['dragenter','dragover'].forEach(ev=>{drop.addEventListener(ev,e=>{e.preventDefault();e.stopPropagation();drop.classList.add('dragover');});});
+['dragleave','drop'].forEach(ev=>{drop.addEventListener(ev,e=>{e.preventDefault();e.stopPropagation();drop.classList.remove('dragover');});});
+drop.addEventListener('drop',e=>{const dt=e.dataTransfer;if(!dt)return;const files=Array.from(dt.files).filter(f=>f.type.startsWith('image/'));addFiles(files);});
+addBtn.addEventListener('click',()=>fileinput.click());
+fileinput.addEventListener('change',e=>{addFiles(Array.from(e.target.files));fileinput.value='';});
+clearBtn.addEventListener('click',()=>{images=[];currentIndex=-1;thumbs.innerHTML='';updatePreview();});
+
+function addFiles(files){for(let f of files){const url=URL.createObjectURL(f);images.push({file:f,url,name:f.name});}renderThumbs();if(currentIndex===-1&&images.length>0)setCurrent(0);}
+function renderThumbs(){thumbs.innerHTML='';images.forEach((it,idx)=>{const d=document.createElement('div');d.className='thumb';d.dataset.index=idx;const img=document.createElement('img');img.src=it.url;img.alt=it.name;d.appendChild(img);const rem=document.createElement('div');rem.className='remove';rem.textContent='删除';rem.onclick=e=>{e.stopPropagation();removeIndex(idx);};d.appendChild(rem);d.onclick=()=>setCurrent(idx);thumbs.appendChild(d);});}
+function removeIndex(i){if(i<0||i>=images.length)return;URL.revokeObjectURL(images[i].url);images.splice(i,1);if(currentIndex===i)currentIndex=-1;if(images.length===0)updatePreview();else setCurrent(Math.min(i,images.length-1));renderThumbs();}
+function setCurrent(i){if(i<0||i>=images.length){currentIndex=-1;updatePreview();return;}currentIndex=i;previewImg.src=images[i].url;previewImg.onload=()=>{fitImage();emptyHint.style.display='none';};updatePreview();}
+function updatePreview(){if(currentIndex<0||!images[currentIndex]){previewImg.src='';emptyHint.style.display='block';}document.getElementById('title').textContent=currentIndex>=0?images[currentIndex].name:'预览';}
+function setTransform(){previewImg.style.transform=`translate(${origin.x}px,${origin.y}px) scale(${scale})`;}
+function fitImage(){scale=1;origin={x:0,y:0};const img=previewImg;if(!img.naturalWidth)return;const pad=24;const cw=previewArea.clientWidth-pad;const ch=previewArea.clientHeight-pad;const iw=img.naturalWidth,ih=img.naturalHeight;const s=Math.min(1,Math.min(cw/iw,ch/ih));scale=s;setTransform();}
+zoomInBtn.addEventListener('click',()=>{scale*=1.15;setTransform();});zoomOutBtn.addEventListener('click',()=>{scale/=1.15;setTransform();});fitBtn.addEventListener('click',()=>{fitImage();});
+previewArea.addEventListener('wheel',e=>{if(currentIndex<0)return;e.preventDefault();const delta=e.deltaY||e.wheelDelta;if(delta<0)scale*=1.12;else scale*=0.88;scale=Math.max(0.1,Math.min(scale,8));setTransform();});
+previewImg.addEventListener('pointerdown',e=>{if(currentIndex<0)return;previewImg.setPointerCapture(e.pointerId);panStart={x:e.clientX-origin.x,y:e.clientY-origin.y};previewImg.style.cursor='grabbing';});
+previewImg.addEventListener('pointermove',e=>{if(!panStart)return;origin.x=e.clientX-panStart.x;origin.y=e.clientY-panStart.y;setTransform();});
+previewImg.addEventListener('pointerup',e=>{panStart=null;previewImg.style.cursor='grab';});previewImg.addEventListener('pointercancel',e=>{panStart=null;previewImg.style.cursor='grab';});
+opacityRange.addEventListener('input',e=>{previewImg.style.opacity=(e.target.value/100).toString();});
+window.addEventListener('paste',e=>{const items=e.clipboardData&&e.clipboardData.items;if(!items)return;const files=[];for(let it of items){if(it.type&&it.type.startsWith('image/')){const f=it.getAsFile();if(f)files.push(f);}}if(files.length)addFiles(files);});
+
+async function generatePdfBytes(imageEntries, layout){
+  const {PDFDocument} = PDFLib;
+  const pdfDoc = await PDFDocument.create();
+  const pageW=595,pageH=842;
+  let cols=1,rows=1;if(layout==='1x1'){cols=1;rows=1;}if(layout==='2x1'){cols=1;rows=2;}if(layout==='2x2'){cols=2;rows=2;}
+  const perPage=cols*rows;
+  for(let i=0;i<imageEntries.length;i+=perPage){
+    const page=pdfDoc.addPage([pageW,pageH]);
+    const slice=imageEntries.slice(i,i+perPage);
+    const cellW=pageW/cols; const cellH=pageH/rows;
+    for(let j=0;j<slice.length;j++){
+      const data=slice[j];
+      const arr=await data.file.arrayBuffer();
+      let imgEmbed;
+      try{
+        if(data.file.type==='image/jpeg'||data.file.name.match(/\.jpe?g$/i)){imgEmbed=await pdfDoc.embedJpg(arr);}
+        else{imgEmbed=await pdfDoc.embedPng(arr);}
+      }catch(err){
+        const pngBuf=await imageToPngArrayBuffer(data.url);
+        imgEmbed=await pdfDoc.embedPng(pngBuf);
+      }
+      const {width:iw,height:ih}=imgEmbed.size();
+      const col=j%cols,row=Math.floor(j/cols);const x0=col*cellW;const y0=pageH-(row+1)*cellH;
+      const maxW=cellW*0.92,maxH=cellH*0.92;const scale=Math.min(maxW/iw,maxH/ih,1.0);
+      const drawW=iw*scale,drawH=ih*scale;
+      const dx=x0+(cellW-drawW)/2,dy=y0+(cellH-drawH)/2;
+      page.drawImage(imgEmbed,{x:dx,y:dy,width:drawW,height:drawH});
+    }
+  }
+  return await pdfDoc.save();
+}
+function imageToPngArrayBuffer(url){return new Promise((res,rej)=>{const img=new Image();img.crossOrigin='anonymous';img.onload=()=>{const c=document.createElement('canvas');c.width=img.naturalWidth;c.height=img.naturalHeight;const ctx=c.getContext('2d');ctx.drawImage(img,0,0);c.toBlob(blob=>{if(!blob)return rej(new Error('canvas toBlob failed'));const reader=new FileReader();reader.onload=()=>res(reader.result);reader.onerror=e=>rej(e);reader.readAsArrayBuffer(blob);},'image/png');};img.onerror=e=>rej(e);img.src=url;});}
+
+exportPdfBtn.addEventListener('click',async()=>{
+  if(images.length===0){alert('请先添加图片');return;}
+  exportPdfBtn.disabled=true;exportPdfBtn.textContent='生成中...';
+  try{
+    const bytes=await generatePdfBytes(images,layoutSel.value);
+    const blob=new Blob([bytes],{type:'application/pdf'});
+    const url=URL.createObjectURL(blob);
+    const a=document.createElement('a');a.href=url;a.download='output.pdf';document.body.appendChild(a);a.click();a.remove();URL.revokeObjectURL(url);
+  }catch(err){console.error(err);alert('生成 PDF 出错：'+err.message);}
+  finally{exportPdfBtn.disabled=false;exportPdfBtn.textContent='导出 PDF';}
+});
+
+printBtn.addEventListener('click',async()=>{
+  if(images.length===0){alert('请先添加图片');return;}
+  printBtn.disabled=true;printBtn.textContent='准备中...';
+  try{
+    const bytes=await generatePdfBytes(images,layoutSel.value);
+    const blob=new Blob([bytes],{type:'application/pdf'});
+    const url=URL.createObjectURL(blob);
+    const w=window.open(url);
+    setTimeout(()=>{try{w.print();}catch(e){}},800);
+  }catch(err){console.error(err);alert('打印失败：'+err.message);}
+  finally{printBtn.disabled=false;printBtn.textContent='打印';}
+});
+</script>
+</body>
+</html>
+
